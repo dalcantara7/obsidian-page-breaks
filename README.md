@@ -108,4 +108,4 @@ mv node_modules node_modules.nosync && ln -s node_modules.nosync node_modules
 
 ## License
 
-0-BSD, inherited from the Obsidian sample plugin template.
+GPL-3.0-or-later. See [LICENSE](LICENSE).
