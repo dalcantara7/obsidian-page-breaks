@@ -2,7 +2,7 @@
 	"id": "obsidian-page-breaks",
 	"name": "Page Breaks",
 	"version": "1.0.0",
-	"minAppVersion": "1.0.0",
+	"minAppVersion": "1.13.0",
 	"description": "Draws a page break where a page would end and shows the page count in the status bar.",
 	"author": "Diego Alcantara",
 	"authorUrl": "https://github.com/dalcantara7",

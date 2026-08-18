@@ -1,4 +1,9 @@
-import { App, PluginSettingTab, Setting, debounce } from 'obsidian';
+import {
+	App,
+	PluginSettingTab,
+	SettingDefinitionItem,
+	debounce,
+} from 'obsidian';
 import type PageBreaksPlugin from './main';
 
 export const LINE_STYLES = {
@@ -31,6 +36,16 @@ export const DEFAULT_SETTINGS: PageBreaksSettings = {
 	labelPrefix: 'Page',
 };
 
+type SettingKey = keyof PageBreaksSettings;
+
+/** Controls the user types into, where saving should wait for a pause. */
+const TYPED_KEYS = new Set<SettingKey>([
+	'wordsPerPage',
+	'imageCost',
+	'gapLines',
+	'labelPrefix',
+]);
+
 /**
  * The per-embed override is the only syntax this plugin asks anyone to learn,
  * so it is spelled out where the default is set rather than buried in a README.
@@ -53,12 +68,28 @@ function imageCostDesc(): DocumentFragment {
 	return desc;
 }
 
+function wholeNumber(least: number) {
+	return (value: number): string | void => {
+		if (!Number.isFinite(value)) return 'Enter a number.';
+		if (!Number.isInteger(value)) return 'Enter a whole number.';
+		if (value < least) return `Enter ${least} or more.`;
+	};
+}
+
+function numberBetween(least: number, most: number) {
+	return (value: number): string | void => {
+		if (!Number.isFinite(value)) return 'Enter a number.';
+		if (value < least || value > most) {
+			return `Enter a value between ${least} and ${most}.`;
+		}
+	};
+}
+
 export class PageBreaksSettingTab extends PluginSettingTab {
 	/*
-	 * Saving redraws every open editor and preview, so text fields — which fire
-	 * on every keystroke — save on a trailing edge instead. Without this,
-	 * typing "1500" into words per page passes through "1" and briefly builds a
-	 * break after every word in the note.
+	 * Persisting redraws every open editor and preview, so typed controls save
+	 * on a trailing edge. Without it, typing "1500" into words per page passes
+	 * through "1" and briefly builds a break after every word in the note.
 	 */
 	private readonly saveLater: () => void;
 
@@ -67,8 +98,6 @@ export class PageBreaksSettingTab extends PluginSettingTab {
 		private readonly plugin: PageBreaksPlugin,
 	) {
 		super(app, plugin);
-		// resetTimer, so a save happens once typing stops rather than partway
-		// through a burst — otherwise "1500" still saves on its way past "15".
 		this.saveLater = debounce(
 			() => void this.plugin.saveSettings(),
 			400,
@@ -76,111 +105,121 @@ export class PageBreaksSettingTab extends PluginSettingTab {
 		);
 	}
 
-	display(): void {
-		const { containerEl } = this;
-		containerEl.empty();
+	getSettingDefinitions(): SettingDefinitionItem[] {
+		return [
+			{
+				name: 'Show page breaks',
+				desc: 'Draw a rule wherever a page would end. Also available as a command you can bind to a hotkey.',
+				control: {
+					type: 'toggle',
+					key: 'enabled',
+					defaultValue: DEFAULT_SETTINGS.enabled,
+				},
+			},
+			{
+				type: 'group',
+				heading: 'Page size',
+				items: [
+					{
+						name: 'Words per page',
+						desc: 'How many words count as one page.',
+						control: {
+							type: 'number',
+							key: 'wordsPerPage',
+							defaultValue: DEFAULT_SETTINGS.wordsPerPage,
+							placeholder: String(DEFAULT_SETTINGS.wordsPerPage),
+							min: 1,
+							step: 50,
+							validate: wholeNumber(1),
+						},
+					},
+					{
+						name: 'Image cost',
+						desc: imageCostDesc(),
+						aliases: ['image', 'video', 'embed', 'attachment', 'pb'],
+						control: {
+							type: 'number',
+							key: 'imageCost',
+							defaultValue: DEFAULT_SETTINGS.imageCost,
+							placeholder: String(DEFAULT_SETTINGS.imageCost),
+							min: 0,
+							step: 25,
+							validate: wholeNumber(0),
+						},
+					},
+				],
+			},
+			{
+				type: 'group',
+				heading: 'Appearance',
+				items: [
+					{
+						name: 'Gap size',
+						desc: 'Blank space opened at each break, measured in lines of text.',
+						aliases: ['spacing', 'margin'],
+						control: {
+							type: 'number',
+							key: 'gapLines',
+							defaultValue: DEFAULT_SETTINGS.gapLines,
+							placeholder: String(DEFAULT_SETTINGS.gapLines),
+							min: 0,
+							max: 20,
+							step: 0.5,
+							validate: numberBetween(0, 20),
+						},
+					},
+					{
+						name: 'Line style',
+						desc: 'How the break is drawn.',
+						control: {
+							type: 'dropdown',
+							key: 'lineStyle',
+							defaultValue: DEFAULT_SETTINGS.lineStyle,
+							options: LINE_STYLES,
+						},
+					},
+					{
+						name: 'Show page number',
+						desc: 'Label each break with the page it starts.',
+						control: {
+							type: 'toggle',
+							key: 'showLabel',
+							defaultValue: DEFAULT_SETTINGS.showLabel,
+						},
+					},
+					{
+						name: 'Page number prefix',
+						desc: 'Text before the number on each break. Leave empty for just the number.',
+						aliases: ['label'],
+						visible: () => this.plugin.settings.showLabel,
+						control: {
+							type: 'text',
+							key: 'labelPrefix',
+							defaultValue: DEFAULT_SETTINGS.labelPrefix,
+							placeholder: DEFAULT_SETTINGS.labelPrefix,
+						},
+					},
+				],
+			},
+		];
+	}
 
-		new Setting(containerEl)
-			.setName('Show page breaks')
-			.setDesc(
-				'Draw a rule wherever a page would end. The same toggle is available as a command you can bind to a hotkey.',
-			)
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.enabled)
-					.onChange(async (value) => {
-						this.plugin.settings.enabled = value;
-						await this.plugin.saveSettings();
-					}),
-			);
+	/**
+	 * The inherited implementation writes to `plugin.settings` but knows
+	 * nothing about pushing the change into open editors and previews, which
+	 * is what `saveSettings` does.
+	 */
+	override setControlValue(key: string, value: unknown): void | Promise<void> {
+		Object.assign(this.plugin.settings, { [key]: value });
 
-		new Setting(containerEl)
-			.setName('Words per page')
-			.setDesc('How many words count as one page.')
-			.addText((text) =>
-				text
-					.setPlaceholder(String(DEFAULT_SETTINGS.wordsPerPage))
-					.setValue(String(this.plugin.settings.wordsPerPage))
-					.onChange((value) => {
-						const words = Number.parseInt(value, 10);
-						if (!Number.isFinite(words) || words < 1) return;
-						this.plugin.settings.wordsPerPage = words;
-						this.saveLater();
-					}),
-			);
+		// The prefix row's `visible` predicate reads showLabel, and predicates
+		// are only re-evaluated on request.
+		if (key === 'showLabel') this.refreshDomState();
 
-		new Setting(containerEl)
-			.setName('Image cost')
-			.setDesc(imageCostDesc())
-			.addText((text) =>
-				text
-					.setPlaceholder(String(DEFAULT_SETTINGS.imageCost))
-					.setValue(String(this.plugin.settings.imageCost))
-					.onChange((value) => {
-						const cost = Number.parseFloat(value);
-						if (!Number.isFinite(cost) || cost < 0) return;
-						this.plugin.settings.imageCost = cost;
-						this.saveLater();
-					}),
-			);
-
-		new Setting(containerEl)
-			.setName('Gap size')
-			.setDesc(
-				'Blank space opened at each break, measured in lines of text.',
-			)
-			.addText((text) =>
-				text
-					.setPlaceholder(String(DEFAULT_SETTINGS.gapLines))
-					.setValue(String(this.plugin.settings.gapLines))
-					.onChange((value) => {
-						const lines = Number.parseFloat(value);
-						if (!Number.isFinite(lines) || lines < 0 || lines > 20) {
-							return;
-						}
-						this.plugin.settings.gapLines = lines;
-						this.saveLater();
-					}),
-			);
-
-		new Setting(containerEl)
-			.setName('Line style')
-			.setDesc('How the break is drawn.')
-			.addDropdown((dropdown) =>
-				dropdown
-					.addOptions(LINE_STYLES)
-					.setValue(this.plugin.settings.lineStyle)
-					.onChange(async (value) => {
-						this.plugin.settings.lineStyle = value as LineStyle;
-						await this.plugin.saveSettings();
-					}),
-			);
-
-		new Setting(containerEl)
-			.setName('Show page number')
-			.setDesc('Label each break with the page it starts.')
-			.addToggle((toggle) =>
-				toggle
-					.setValue(this.plugin.settings.showLabel)
-					.onChange(async (value) => {
-						this.plugin.settings.showLabel = value;
-						await this.plugin.saveSettings();
-					}),
-			);
-
-		new Setting(containerEl)
-			.setName('Page number prefix')
-			.setDesc(
-				'Text before the number on each break. Leave empty for just the number.',
-			)
-			.addText((text) =>
-				text
-					.setPlaceholder(DEFAULT_SETTINGS.labelPrefix)
-					.setValue(this.plugin.settings.labelPrefix)
-					.onChange((value) => {
-						this.plugin.settings.labelPrefix = value;
-						this.saveLater();
-					}),
-			);
+		if (TYPED_KEYS.has(key as SettingKey)) {
+			this.saveLater();
+			return;
+		}
+		return this.plugin.saveSettings();
 	}
 }

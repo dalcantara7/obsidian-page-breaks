@@ -80,6 +80,11 @@ view where there is no cursor.
 | Show page number | on | Label beside the rule |
 | Page number prefix | `Page` | `pg` gives `pg 2`; empty gives a bare `2` |
 
+Settings are declared through Obsidian's declarative settings API, so they turn
+up in the settings search box rather than only under this plugin's own tab.
+That API requires **Obsidian 1.13.0 or later**, which is the plugin's
+`minAppVersion`.
+
 The command **Page Breaks: Toggle visibility** hides and restores the rules in
 all three modes at once. It ships unbound — assign a hotkey under
 **Settings → Hotkeys**. The status bar page count stays visible either way.
