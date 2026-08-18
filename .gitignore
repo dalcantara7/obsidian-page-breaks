@@ -8,6 +8,9 @@
 # npm
 node_modules
 
+# The vault lives in iCloud Drive; .nosync keeps deps out of sync.
+node_modules.nosync
+
 # Don't include the compiled main.js file in the repo.
 # They should be uploaded to GitHub releases instead.
 main.js

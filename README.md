@@ -1,92 +1,106 @@
-# Obsidian Sample Plugin
+# Page Breaks
 
-This is a sample plugin for Obsidian (https://obsidian.md).
+Obsidian has no concept of a page, so long-form writing gives you no sense of
+how long a piece is actually getting. This plugin draws a thin rule wherever a
+page would end, and puts `Page 3 of 12` in the status bar next to the built-in
+word and character counts.
 
-This project uses TypeScript to provide type checking and documentation.
-The repo depends on the latest plugin API (obsidian.d.ts) in TypeScript Definition format, which contains TSDoc comments describing what it does.
+Each break opens a few lines of blank space, so a page ending actually reads as
+one instead of as a rule squeezed between two lines of text. That space is drawn
+by the editor, not stored: **nothing is ever written into your notes** — no
+inserted `---`, no HTML, no frontmatter. Turn the plugin off and your markdown is
+byte-for-byte what it was.
 
-This sample plugin demonstrates some of the basic functionality the plugin API can do.
+## How a page is measured
 
-- Adds a ribbon icon, which shows a Notice when clicked.
-- Adds a command "Open modal (simple)" which opens a Modal.
-- Adds a plugin setting tab to the settings page.
-- Registers a global click event and outputs a Notice on click.
-- Registers a global interval which logs 'setInterval' to the console.
+A page is **500 words** by default, configurable in settings.
 
-## First time developing plugins?
+Words, not inches. A pixel- or geometry-based measure would drift every time you
+resized the window, changed zoom, or toggled readable line length. Counting words
+means the page count stays truthful regardless of how the editor happens to be
+laid out.
 
-Quick starting guide for new plugin devs:
+YAML frontmatter is excluded from the count. Headings and code blocks are
+counted as ordinary words, matching Obsidian's own word count.
 
-- Check if [someone already developed a plugin for what you want](https://obsidian.md/plugins)! There might be an existing plugin similar enough that you can partner up with.
-- Make a copy of this repo as a template with the "Use this template" button (login to GitHub if you don't see it).
-- Clone your repo to a local development folder. For convenience, you can place this folder in your `.obsidian/plugins/your-plugin-name` folder.
-- Install NodeJS, then run `npm i` in the command line under your repo folder.
-- Run `npm run dev` to compile your plugin from `src/main.ts` to `main.js`.
-- Make changes to `src/main.ts` (or create new `.ts` files). Those changes should be automatically compiled into `main.js`.
-- Reload Obsidian to load the new version of your plugin.
-- Enable plugin in settings window.
-- For updates to the Obsidian API run `npm update` in the command line under your repo folder.
+## Images, video, and embedded notes
 
-## Releasing new releases
+An embed takes up page space while contributing almost no words, so counting its
+markup as prose would badly under-report an illustrated note. Instead every
+embed is charged a cost in words — **125 by default**, a quarter of a page.
 
-- Update your `manifest.json` with your new version number, such as `1.0.1`, and the minimum Obsidian version required for your latest release.
-- Update your `versions.json` file with `"new-plugin-version": "minimum-obsidian-version"` so older versions of Obsidian can download an older version of your plugin that's compatible.
-- Create new GitHub release using your new version number as the "Tag version". Use the exact version number, don't include a prefix `v`. See here for an example: https://github.com/obsidianmd/obsidian-sample-plugin/releases
-- Upload the files `manifest.json`, `main.js`, `styles.css` as binary attachments. Note: The manifest.json file must be in two places, first the root path of your repository and also in the release.
-- Publish the release.
+Only embeds sitting on a line of their own are charged; one in the middle of a
+sentence is icon-sized and costs nothing. The bang is what makes an embed:
+`![[photo.png]]` and `![alt](photo.png)` are charged, while `[[photo.png]]` and
+`[alt](photo.png)` are ordinary links and count as the text they are. An
+`![[...]]` shown inside a code block is being displayed rather than rendered, so
+it counts as text too.
 
-> You can simplify the version bump process by running `npm version patch`, `npm version minor` or `npm version major` after updating `minAppVersion` manually in `manifest.json`.
-> The command will bump version in `manifest.json` and `package.json`, and add the entry for the new version to `versions.json`
+When one embed deserves a different cost, add `|pb<words>` to it:
 
-## Adding your plugin to the community plugin list
-
-- Check the [plugin guidelines](https://docs.obsidian.md/Plugins/Releasing/Plugin+guidelines).
-- Publish an initial version.
-- Make sure you have a `README.md` file in the root of your repo.
-- Make a pull request at https://github.com/obsidianmd/obsidian-releases to add your plugin.
-
-## How to use
-
-- Clone this repo.
-- Make sure your NodeJS is at least v18 (`node --version`).
-- `npm i` to install dependencies.
-- `npm run dev` to start compilation in watch mode.
-
-## Manually installing the plugin
-
-- Copy over `main.js`, `styles.css`, `manifest.json` to your vault `VaultFolder/.obsidian/plugins/your-plugin-id/`.
-
-## Improve code quality with eslint
-
-- [ESLint](https://eslint.org/) is a tool that analyzes your code to quickly find problems. You can run ESLint against your plugin to find common bugs and ways to improve your code.
-- This project already has eslint preconfigured, you can invoke a check by running`npm run lint`
-- Together with a custom eslint [plugin](https://github.com/obsidianmd/eslint-plugin) for Obsidan specific code guidelines.
-- A GitHub action is preconfigured to automatically lint every commit on all branches.
-
-## Funding URL
-
-You can include funding URLs where people who use your plugin can financially support it.
-
-The simple way is to set the `fundingUrl` field to your link in your `manifest.json` file:
-
-```json
-{
-	"fundingUrl": "https://buymeacoffee.com"
-}
+```markdown
+![[diagram.png|pb40]]           a small figure, 40 words
+![[hero.jpg|pb500]]             a full page
+![[clip.mp4|pb250]]             half a page
+![[Some Note|pb800]]            an embedded note that runs long
 ```
 
-If you have multiple URLs, you can also do:
+`pb` is deliberately not a number, so Obsidian reads it as alias text and its
+own sizing is untouched — `|400` still means 400 pixels wide, and the two
+combine: `![[photo.png|pb250|400]]`.
 
-```json
-{
-	"fundingUrl": {
-		"Buy Me a Coffee": "https://buymeacoffee.com",
-		"GitHub Sponsor": "https://github.com/sponsors",
-		"Patreon": "https://www.patreon.com/"
-	}
-}
+Embedded notes are charged the same flat cost rather than having their contents
+counted, so a chain of embeds can't send the count recursive.
+
+## Where it draws
+
+| Surface | Placement |
+| --- | --- |
+| Live Preview | At the exact word the page turns on, splitting the paragraph there |
+| Source mode | At the exact word the page turns on, splitting the paragraph there |
+| Reading view | At the bottom of the block the boundary falls in |
+
+A real page break splits a paragraph mid-sentence, and so does this one in the
+editor. Reading view has no anchor to split with, so it is block-accurate rather
+than word-accurate. Page numbers come from the same index in all three, so they
+never disagree.
+
+The status bar shows `Page 3 of 12` while editing, and `12 pages` in Reading
+view where there is no cursor.
+
+## Settings
+
+| Setting | Default | |
+| --- | --- | --- |
+| Show page breaks | on | Also available as a command |
+| Words per page | 500 | |
+| Image cost | 125 | Words an embed is worth; override per embed with `\|pb<words>` |
+| Gap size | 3 | Blank space opened at each break, in lines of text |
+| Line style | Dashed | Solid, dashed, dotted, double, or fade |
+| Show page number | on | Label beside the rule |
+| Page number prefix | `Page` | `pg` gives `pg 2`; empty gives a bare `2` |
+
+The command **Page Breaks: Toggle visibility** hides and restores the rules in
+all three modes at once. It ships unbound — assign a hotkey under
+**Settings → Hotkeys**. The status bar page count stays visible either way.
+
+Rules are hidden when printing or exporting to PDF.
+
+## Development
+
+```bash
+npm install
+npm run dev     # watch build
+npm run build   # typecheck + production bundle
+npm run lint
 ```
 
-## API Documentation
+If your vault lives in iCloud Drive, keep dependencies out of sync:
 
-See https://docs.obsidian.md
+```bash
+mv node_modules node_modules.nosync && ln -s node_modules.nosync node_modules
+```
+
+## License
+
+0-BSD, inherited from the Obsidian sample plugin template.

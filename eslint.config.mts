@@ -5,6 +5,8 @@ import { globalIgnores, defineConfig } from 'eslint/config';
 export default defineConfig(
 	globalIgnores([
 		'node_modules',
+		// The vault is in iCloud Drive, so deps live behind a .nosync symlink.
+		'node_modules.nosync',
 		'dist',
 		'esbuild.config.mjs',
 		'version-bump.mjs',

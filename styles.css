@@ -1,8 +1,105 @@
 /*
+ * Page Breaks
+ *
+ * A break opens real blank space, because that is what makes it read as a page
+ * ending rather than a rule crammed into the leading. The size of that space is
+ * --pb-gap, set per element from the plugin's settings.
+ *
+ * In the editor the space comes from .pb-anchor: a full-width inline block
+ * cannot sit beside text, so it drops onto its own line at exactly the boundary
+ * word and splits the paragraph there. In reading view there is no anchor, so
+ * the space is padding on the block instead.
+ */
 
-This CSS file will be included with your plugin, and
-available in the app when your plugin is enabled.
+.pb-anchor {
+	display: inline-block;
+	width: 100%;
+	height: var(--pb-gap, 0px);
+	position: relative;
+	vertical-align: top;
+	user-select: none;
+	-webkit-user-select: none;
+}
 
-If your plugin does not need CSS, delete this file.
+/* Reading-view block that a break falls in. */
+.pb-host {
+	position: relative;
+	padding-bottom: var(--pb-gap, 0px);
+}
 
-*/
+.pb-rule {
+	position: absolute;
+	left: 0;
+	right: 0;
+	top: 50%;
+	height: 0;
+	border-top: 1px dashed var(--text-faint);
+	pointer-events: none;
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+/* Reading view: centre the rule in the padding rather than in the block. */
+.pb-rule--block {
+	top: auto;
+	bottom: calc(var(--pb-gap, 0px) / 2);
+}
+
+.pb-rule--solid {
+	border-top-style: solid;
+}
+
+.pb-rule--dashed {
+	border-top-style: dashed;
+}
+
+.pb-rule--dotted {
+	border-top-style: dotted;
+}
+
+.pb-rule--double {
+	border-top-style: double;
+	border-top-width: 3px;
+}
+
+/* A hairline that dissolves at both ends — the quietest of the five. */
+.pb-rule--fade {
+	border-top: none;
+	height: 1px;
+	background: linear-gradient(
+		to right,
+		transparent,
+		var(--text-faint) 15%,
+		var(--text-faint) 85%,
+		transparent
+	);
+}
+
+.pb-label {
+	position: absolute;
+	right: 0;
+	top: 0;
+	transform: translateY(-50%);
+	padding: 0 var(--size-4-2, 8px);
+	background-color: var(--background-primary);
+	color: var(--text-faint);
+	font-family: var(--font-interface);
+	font-size: var(--font-ui-smaller);
+	line-height: 1;
+	white-space: nowrap;
+}
+
+/*
+ * UI only. Both the rule and the space it opens have to go, or an exported PDF
+ * carries unexplained blank gaps.
+ */
+@media print {
+	.pb-anchor,
+	.pb-rule {
+		display: none;
+	}
+
+	.pb-host {
+		padding-bottom: 0;
+	}
+}

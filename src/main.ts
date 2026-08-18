@@ -1,114 +1,88 @@
-import {
-	Editor,
-	MarkdownView,
-	MarkdownFileInfo,
-	Modal,
-	Notice,
-	Plugin,
-} from 'obsidian';
+import { EditorView } from '@codemirror/view';
+import { MarkdownView, Notice, Plugin } from 'obsidian';
+import { pageBreakExtension, refreshPageBreaks } from './editor-extension';
+import { pageBreakPostProcessor } from './reading-view';
 import {
 	DEFAULT_SETTINGS,
-	MyPluginSettings,
-	SampleSettingTab,
+	PageBreaksSettingTab,
+	PageBreaksSettings,
 } from './settings';
+import { PageStatus } from './status-bar';
 
-// Remember to rename these classes and interfaces!
+export default class PageBreaksPlugin extends Plugin {
+	settings!: PageBreaksSettings;
 
-export default class MyPlugin extends Plugin {
-	settings!: MyPluginSettings;
+	/** Every live editor, so settings changes can force a redraw. */
+	private readonly editorViews = new Set<EditorView>();
+	private status!: PageStatus;
 
 	async onload() {
 		await this.loadSettings();
+		this.status = new PageStatus(this);
 
-		// This creates an icon in the left ribbon.
-		this.addRibbonIcon('dice', 'Sample', (_evt: MouseEvent) => {
-			// Called when the user clicks the icon.
-			new Notice('This is a notice!');
-		});
+		const getSettings = () => this.settings;
 
-		// This adds a status bar item to the bottom of the app. Does not work on mobile apps.
-		const statusBarItemEl = this.addStatusBarItem();
-		statusBarItemEl.setText('Status bar text');
-
-		// This adds a simple command that can be triggered anywhere
-		this.addCommand({
-			id: 'open-modal-simple',
-			name: 'Open modal (simple)',
-			callback: () => {
-				new SampleModal(this.app).open();
-			},
-		});
-		// This adds an editor command that can perform some operation on the current editor instance
-		this.addCommand({
-			id: 'replace-selected',
-			name: 'Replace selected content',
-			editorCallback: (
-				editor: Editor,
-				_ctx: MarkdownView | MarkdownFileInfo,
-			) => {
-				editor.replaceSelection('Sample editor command');
-			},
-		});
-		// This adds a complex command that can check whether the current state of the app allows execution of the command
-		this.addCommand({
-			id: 'open-modal-complex',
-			name: 'Open modal (complex)',
-			checkCallback: (checking: boolean) => {
-				// Conditions to check
-				const markdownView =
-					this.app.workspace.getActiveViewOfType(MarkdownView);
-				if (markdownView) {
-					// If checking is true, we're simply "checking" if the command can be run.
-					// If checking is false, then we want to actually perform the operation.
-					if (!checking) {
-						new SampleModal(this.app).open();
-					}
-
-					// This command will only show up in Command Palette when the check function returns true
-					return true;
-				}
-				return false;
-			},
-		});
-
-		// This adds a settings tab so the user can configure various aspects of the plugin
-		this.addSettingTab(new SampleSettingTab(this.app, this));
-
-		// If the plugin hooks up any global DOM events (on parts of the app that doesn't belong to this plugin)
-		// Using this function will automatically remove the event listener when this plugin is disabled.
-		this.registerDomEvent(activeDocument, 'click', (_evt: MouseEvent) => {
-			new Notice('Click');
-		});
-
-		// When registering intervals, this function will automatically clear the interval when the plugin is disabled.
-		this.registerInterval(
-			window.setInterval(() => console.log('setInterval'), 5 * 60 * 1000),
+		this.registerEditorExtension(
+			pageBreakExtension(getSettings, this.editorViews),
 		);
-	}
+		// There is no workspace event for cursor movement, so the status bar
+		// listens to the editor directly.
+		this.registerEditorExtension(
+			EditorView.updateListener.of((update) => {
+				if (update.docChanged || update.selectionSet) {
+					this.status.update();
+				}
+			}),
+		);
+		this.registerMarkdownPostProcessor(pageBreakPostProcessor(getSettings));
+		this.registerEvent(
+			this.app.workspace.on('active-leaf-change', () =>
+				this.status.update(),
+			),
+		);
 
-	onunload() {}
+		this.addCommand({
+			id: 'toggle',
+			name: 'Toggle visibility',
+			callback: async () => {
+				this.settings.enabled = !this.settings.enabled;
+				await this.saveSettings();
+				new Notice(
+					this.settings.enabled
+						? 'Page breaks on'
+						: 'Page breaks off',
+				);
+			},
+		});
+
+		this.addSettingTab(new PageBreaksSettingTab(this.app, this));
+		this.app.workspace.onLayoutReady(() => this.status.update());
+	}
 
 	async loadSettings() {
 		this.settings = Object.assign(
 			{},
 			DEFAULT_SETTINGS,
-			(await this.loadData()) as Partial<MyPluginSettings>,
+			(await this.loadData()) as Partial<PageBreaksSettings>,
 		);
 	}
 
 	async saveSettings() {
 		await this.saveData(this.settings);
-	}
-}
-
-class SampleModal extends Modal {
-	onOpen() {
-		const { contentEl } = this;
-		contentEl.setText('Woah!');
+		this.redraw();
 	}
 
-	onClose() {
-		const { contentEl } = this;
-		contentEl.empty();
+	/** Push the current settings into every open editor and preview. */
+	private redraw() {
+		for (const view of this.editorViews) {
+			view.dispatch({ effects: refreshPageBreaks.of(null) });
+		}
+		this.app.workspace.iterateAllLeaves((leaf) => {
+			const { view } = leaf;
+			if (view instanceof MarkdownView && view.getMode() === 'preview') {
+				view.previewMode.rerender(true);
+			}
+		});
+		this.status.update();
 	}
 }
