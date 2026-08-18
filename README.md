@@ -108,4 +108,4 @@ mv node_modules node_modules.nosync && ln -s node_modules.nosync node_modules
 
 ## License
 
-GPL-3.0-or-later. See [LICENSE](LICENSE).
+GPL-3.0-only. See [LICENSE](LICENSE).
